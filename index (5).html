@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8"><title>Filmi Auction</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Mukta:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#fff4d6;font:17px/1.4 Mukta,sans-serif;background:radial-gradient(circle at 50% 0,#4b1678,#12031f 65%) fixed #12031f;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:auto;padding:14px}
+h1,h2,.big{font-family:'Rozha One',serif;font-weight:400;margin:8px 0;line-height:1.2;color:#ffcc4d;text-shadow:0 0 18px #ff9d0088}
+h1{font-size:46px;text-align:center}.big{font-size:48px}
+input,select,button{font:inherit;width:100%;padding:11px;margin:4px 0;border-radius:12px;border:1px solid #c98bff66;background:#ffffff14;color:inherit}
+option{color:#000}
+button{font-weight:700;cursor:pointer}button:hover{box-shadow:0 0 14px #d36bff}
+.go{background:linear-gradient(135deg,#ffd76a,#ff9d00);color:#2a0a2e}
+button:disabled{opacity:.35}
+.glass{background:#ffffff12;border:1px solid #ffcc4d66;border-radius:18px;padding:14px;margin:10px 0;backdrop-filter:blur(8px);text-align:center;overflow-wrap:anywhere}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.pic{font-size:64px}
+.fx{position:fixed;top:-30px;font-size:24px;pointer-events:none;animation:fall 3s linear forwards}
+.in{animation:drop .6s ease-out}.ham{display:inline-block;font-size:40px;animation:hit .8s ease 2}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+@keyframes drop{from{opacity:0;transform:translateY(-40px) scale(.8)}}
+@keyframes hit{50%{transform:rotate(-55deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.fx{display:none}}
+</style>
+<main id="app"></main>
+<script>
+let db=null,code='',me=0,g=null,busy=false,msg='';
+// Paste your Firebase Realtime Database URL between the quotes
+const DB_URL='https://filmi-auction-default-rtdb.asia-southeast1.firebasedatabase.app';
+let es=null;
+const url=p=>DB_URL.replace(/\/+$/,'')+'/'+p+'.json';
+const net={doc:p=>({
+ async set(d){const r=await fetch(url(p),{method:'PUT',body:JSON.stringify(JSON.stringify(d))});if(!r.ok)throw new Error(r.status)},
+ async get(){const r=await fetch(url(p));if(!r.ok)throw new Error(r.status);const v=await r.json();return{exists:!!v,data:()=>JSON.parse(v)}},
+ onSnapshot(f){if(es)es.close();es=new EventSource(url(p));
+  es.addEventListener('put',e=>{const v=JSON.parse(e.data).data;if(v){msg='';f({exists:true,data:()=>JSON.parse(v)})}});
+  es.onerror=()=>{msg='Reconnecting…';render()}}})};
+const app=document.getElementById('app');
+const RAW=`🎬|Bollywood movies|Sholay,3 Idiots,Dangal,DDLJ,Lagaan,Jawan,Andhadhun,Gully Boy
+🔥|Telugu movies|Baahubali 2,RRR,Mayabazar,Pushpa,Eega,Jersey,Magadheera,Pokiri
+🎭|Tamil movies|Nayakan,Vikram,Jai Bhim,96,Enthiran,Ghilli,Soorarai Pottru
+🌴|Malayalam and Kannada movies|Drishyam,Kantara,KGF 2,Manjummel Boys,Premam,Kirik Party,Kumbalangi Nights
+🎞️|Hollywood movies|The Godfather,The Dark Knight,Inception,Titanic,Interstellar,Avatar,Jurassic Park,Oppenheimer
+⭐|Indian actors|Shah Rukh Khan,Amitabh Bachchan,Prabhas,Allu Arjun,Rajinikanth,Deepika Padukone,Mohanlal,Alia Bhatt,Samantha
+🌟|Hollywood actors|Leonardo DiCaprio,Tom Cruise,Meryl Streep,Robert Downey Jr,Scarlett Johansson,Denzel Washington,Zendaya
+🇰🇷|Korean stars|BTS,BLACKPINK,Song Joong-ki,IU,Lee Min-ho,Kim Soo-hyun,Bae Suzy
+🎤|Singers|A R Rahman,Arijit Singh,Shreya Ghoshal,S P Balasubrahmanyam,Taylor Swift,Ed Sheeran,Sid Sriram
+📺|Web series|Panchayat,The Family Man,Breaking Bad,Stranger Things,Squid Game,Friends,Money Heist
+🦸|Marvel characters|Iron Man,Spider-Man,Thanos,Thor,Captain America,Loki,Doctor Strange,Hulk
+🦇|DC characters|Batman,Joker,Superman,Wonder Woman,Flash,Aquaman,Harley Quinn
+🍥|Anime|Goku,Naruto,Luffy,Pikachu,Doraemon,Shin-chan,Levi,Vegeta
+🎮|Games|GTA V,Minecraft,Red Dead Redemption 2,BGMI,God of War,Valorant,Free Fire
+🏏|Cricket stars|Sachin Tendulkar,Virat Kohli,MS Dhoni,Rohit Sharma,Jasprit Bumrah,Smriti Mandhana,AB de Villiers
+⚽|Sports legends|Lionel Messi,Cristiano Ronaldo,PV Sindhu,Roger Federer,Michael Jordan,Neeraj Chopra,Serena Williams
+🍛|Indian food|Hyderabadi biryani,Masala dosa,Pani puri,Butter chicken,Idli sambar,Vada pav,Chole bhature
+🍕|World food|Pizza,Sushi,Ramen,Tacos,Pasta,Kimchi,Dumplings
+🍨|Desserts|Gulab jamun,Rasmalai,Chocolate cake,Mango ice cream,Pootharekulu,Tiramisu,Jalebi
+🚗|Dream cars and bikes|Rolls-Royce Phantom,Bugatti Chiron,Lamborghini Aventador,Porsche 911,Range Rover,Royal Enfield Classic,Ducati Panigale
+📱|Gadgets|iPhone,MacBook,PlayStation 5,Samsung Galaxy,Drone,Smartwatch,VR headset
+✈️|Dream vacations|Maldives,Switzerland,Japan,Paris,Kashmir,Bali,Iceland
+🐉|Fantasy|Dragon,Phoenix,Time Stone,Invisibility cloak,Excalibur,Atlantis,Unicorn
+😂|Famous characters|Mr Bean,Tom and Jerry,Brahmanandam comedy,Chulbul Pandey,Jack Sparrow,Harry Potter,Sherlock Holmes`;
+const ICON={},POOL={};RAW.split('\n').forEach(l=>{const[i,n,t]=l.split('|');ICON[n]=i;POOL[n]=t.split(',')});
+const AI=['Aggressive','Smart','Risk-taker','Competitive','Budget saver'],AV=['🦁','🐯','🦊','🐼','🦄','👑'],TAG={mystery:'❓ Mystery auction',jackpot:'💰 Jackpot round',double:'✖️2 Double points'};
+let sel=['Telugu movies','Indian actors','Marvel characters','Cricket stars'],cn='',ci='',q='',bud='1000',inc='20',tour=false,nm='',cd='',av=0,lvl=0,seen='',key='',left=20,party='';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+const copy=()=>JSON.parse(JSON.stringify(g)),who=()=>nm.trim().slice(0,16)||'Player';
+const fresh=(names,avs,chooser=0,ai=null)=>({names,avs,chooser,ai,stage:'pick',wins:[0,0],money:[0,0],teams:[[],[]],lots:[],i:0,turn:chooser,bid:0,lead:-1,passed:0,last:'',cats:[]});
+function newLots(s){const P=shuffle(s.cats).map(c=>{const own=s.custom&&c===s.custom.n,all=own?s.custom.items:POOL[c];return shuffle(all.map((n,k)=>({c,n,r:own?8:Math.max(7,10-(k>>1))})))});
+ const L=[];while(L.length<10&&P.some(p=>p.length))for(const p of P)if(p.length&&L.length<10)L.push(p.pop());
+ L.forEach(l=>{const x=Math.random();l.tag=x<.12?'mystery':x<.22?'jackpot':x<.32?'double':'';if(l.tag==='jackpot')l.r+=3;l.base=s.inc*(l.tag==='jackpot'?3:l.r>8?2:1)});return L}
+async function save(s){if(!db){g=s;return render()}busy=true;render();
+ try{await db.doc('games/'+code).set(s);g=s;msg=''}catch(e){msg='Could not save. Check your internet and try again.'}busy=false;render()}
+function listen(){db.doc('games/'+code).onSnapshot(s=>{if(s.exists){g=JSON.parse(JSON.stringify(s.data()));render()}})}
+const online=()=>{db=DB_URL?net:null;if(!db){msg='Online rooms are not set up yet. Add the database URL to index.html.';render()}return db};
+async function create(){if(!online())return;code=String(Math.floor(1000+Math.random()*9000));me=0;await save(fresh([who(),''],[av,0]));if(!msg)listen();else{g=null;render()}}
+async function join(){if(!online())return;const n=who(),c=cd.trim();if(!/^\d{4}$/.test(c)){msg='Enter the 4-digit room code.';return render()}
+ try{const s=await db.doc('games/'+c).get();if(!s.exists)throw 0;const d=JSON.parse(JSON.stringify(s.data()));
+ if(d.names[1]&&d.names[1]!==n&&d.names[1]!==n+' 2'){msg='That room is full. Use the same name to rejoin.';return render()}
+ code=c;me=1;g=d;if(!d.names[1]){d.names[1]=n===d.names[0]?n+' 2':n;d.avs[1]=av;await save(d)}listen();render()}catch(e){msg='Could not join that room. Check the code.';render()}}
+function local(){db=null;me=0;g=fresh([who(),'Player 2'],[av,(av+1)%6]);render()}
+function cpu(){db=null;me=0;g=fresh([who(),AI[lvl]+' AI'],[av,5],0,lvl);render()}
+function tog(i){const k=Object.keys(POOL)[i];sel=sel.includes(k)?sel.filter(x=>x!==k):[...sel,k];render()}
+function rnd(){sel=shuffle(Object.keys(POOL)).slice(0,4);render()}
+function propose(){const s=copy(),n=cn.trim(),items=[...new Set(ci.split(',').map(x=>x.trim()).filter(Boolean))],b=+bud,m=+inc;
+ if((n||items.length)&&(!n||items.length<2||POOL[n])){msg='A custom category needs a new name and 2 different items.';return render()}
+ if(!(Number.isInteger(b)&&b>=100&&b<=100000&&Number.isInteger(m)&&m>=1&&m<=b/5)){msg='Budget: 100 to 100000. Minimum raise: 1 up to a fifth of the budget.';return render()}
+ s.cats=n?[...sel,n]:[...sel];if(!s.cats.length){msg='Choose at least one category.';return render()}
+ if(s.cats.reduce((a,c)=>a+(POOL[c]||items).length,0)<10){msg='Add more categories or items. A game needs 10 items.';return render()}
+ Object.assign(s,{custom:n?{n,items}:null,budget:b,inc:m,tour,stage:'ok',turn:1-s.chooser});msg='';
+ if(s.ai!==null){g=s;return answer(1)}save(s)}
+function start(s){Object.assign(s,{stage:'play',lots:newLots(s),i:0,turn:s.i%2,bid:0,lead:-1,passed:0,last:'',unsold:null,money:[s.budget,s.budget],teams:[[],[]]});s.turn=0}
+function answer(yes){const s=copy();if(yes)start(s);else{s.stage='pick';s.chooser=1-s.chooser;s.turn=s.chooser}save(s)}
+const price=(s,k)=>s.bid?s.bid+s.inc*k:s.lots[s.i].base+s.inc*(k-1);
+const score=t=>t.reduce((a,x)=>a+x.r*(x.tag==='double'?20:10),0)+new Set(t.map(x=>x.c)).size*15;
+function close(s,w){const l=s.lots[s.i];
+ if(w>=0){s.money[w]-=s.bid;s.teams[w].push({...l,p:s.bid});s.last=`${l.n} sold to ${s.names[w]} for ₹${s.bid}`}
+ else{s.last=l.n+' went unsold';s.unsold=s.unsold||l}
+ s.i++;s.bid=0;s.lead=-1;s.passed=0;s.turn=s.i%2;
+ if(s.i===9&&s.unsold)s.lots[9]={...s.unsold,again:1,tag:''};
+ if(s.i>=s.lots.length){const a=score(s.teams[0]),b=score(s.teams[1]);if(a!==b)s.wins[a>b?0:1]++}}
+function act(k){const s=copy();if(s.stage!=='play'||s.i>=s.lots.length)return;
+ if(k){const p=price(s,k);if(p>s.money[s.turn])return;s.bid=p;s.lead=s.turn;s.turn=1-s.turn}
+ else if(s.lead>=0)close(s,s.lead);else if(s.passed)close(s,-1);else{s.passed=1;s.turn=1-s.turn}save(s)}
+function aiMove(){if(!g||g.ai===null||g.stage!=='play'||g.i>=g.lots.length||g.turn!==1)return;
+ const l=g.lots[g.i],share=g.budget/Math.max(1,g.lots.length/2);
+ const f=[1.6,l.r/9,.4+Math.random()*2,g.lead===0?1.4:1,l.r>8?1.5:.6][g.ai],p=price(g,1);
+ act(p<=g.money[1]&&p<=Math.max(share*f,l.base)?1:0)}
+function again(next){const s=copy(),w=s.wins;if(next){start(s);s.wins=w;return save(s)}save(fresh(s.names,s.avs,s.ai===null?1-s.chooser:0,s.ai))}
+function home(){cb=null;g=null;key=party='';msg='';if(es)es.close();es=null;render()}
+function confetti(){if(!document.body)return;for(let i=0;i<60;i++){const e=document.createElement('span');e.className='fx';e.textContent=['🎉','✨','🏆','🎊'][i%4];e.style.left=Math.random()*100+'vw';e.style.animationDelay=Math.random()+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),4500)}}
+function poster(){const c=document.createElement('canvas'),x=c.getContext('2d');c.width=1080;c.height=Math.max(1350,400+Math.max(...g.teams.map(t=>t.length))*48);
+ x.fillStyle='#21063a';x.fillRect(0,0,1080,c.height);x.textAlign='center';x.fillStyle='#ffcc4d';x.font='bold 80px serif';x.fillText('FILMI AUCTION',540,120);
+ g.teams.forEach((t,i)=>{const m=270+i*540;x.fillStyle='#ffcc4d';x.font='bold 42px sans-serif';x.fillText(g.names[i],m,230,500);x.fillText(score(t)+' points',m,290);x.fillStyle='#fff';x.font='30px sans-serif';t.forEach((l,j)=>x.fillText(l.n+'  ₹'+l.p,m,360+j*48,500))});
+ const a=document.createElement('a');a.href=c.toDataURL();a.download='filmi-auction.png';a.click()}
+const team=i=>`<div class="glass"><div style="font-size:36px">${AV[g.avs[i]]}</div><b>${esc(g.names[i]||'Waiting')}</b><br>₹${+g.money[i]} left, ${score(g.teams[i])} pts<br><small>${g.teams[i].map(l=>`${ICON[l.c]||'🎁'} ${esc(l.n)} ₹${+l.p}`).join('<br>')}</small></div>`;
+const inp=(v,val,ph,extra='')=>`<input ${extra} placeholder="${ph}" aria-label="${ph}" value="${esc(val)}" oninput="${v}=this.value">`;
+const opt=(v,list,cur)=>`<select onchange="${v}=this.value">${list.map(([a,b])=>`<option value="${a}" ${a==cur?'selected':''}>${b}</option>`).join('')}</select>`;
+function menu(){return `<h1><span class="ham">🔨</span><br>Filmi Auction</h1><div class="glass">${inp('nm',nm,'Your name','maxlength="16"')}<div class="row">${AV.map((a,i)=>`<button class="${i===av?'go':''}" onclick="av=${i};render()">${a}</button>`).join('')}</div></div>
+<button class="go" onclick="create()">🏟️ Create room</button><div class="row">${inp('cd',cd,'Room code','inputmode="numeric"')}<button onclick="join()">Join room</button></div><button onclick="local()">📱 Play on one phone</button><div class="row">${opt('lvl',AI.map((a,i)=>[i,a+' AI']),lvl)}<button onclick="cpu()">🤖 Computer challenge</button></div>`}
+function pickView(){const w=g.stage==='pick'?g.chooser:1-g.chooser;
+ if(db&&me!==w)return `<div class="glass"><h2>Waiting for ${esc(g.names[w])}</h2></div>`;
+ if(g.stage==='ok')return `<h2>${esc(g.names[w])}, do you like this auction?</h2><div class="glass">${g.cats.map(c=>`${ICON[c]||'🎁'} ${esc(c)}`).join('<br>')}<p>Budget ₹${+g.budget}, minimum raise ₹${+g.inc}, 10 auctions${g.tour?', tournament':''}</p></div><button class="go" onclick="answer(1)">👍 Start the auction</button><button onclick="answer(0)">👎 I’ll choose</button>`;
+ return `<h2>${esc(g.names[w])}, build the auction</h2><input placeholder="🔍 Search categories" value="${esc(q)}" oninput="q=this.value;for(const b of document.querySelectorAll('.cat'))b.hidden=!b.textContent.toLowerCase().includes(q.toLowerCase())"><button onclick="rnd()">🎲 Random 4</button><div class="grid">${Object.keys(POOL).map((k,i)=>`<button class="cat ${sel.includes(k)?'go':''}" ${k.toLowerCase().includes(q.toLowerCase())?'':'hidden'} onclick="tog(${i})">${ICON[k]}<br>${k}</button>`).join('')}</div>
+<div class="glass">Your own category${inp('cn',cn,'Category name','maxlength="30"')}${inp('ci',ci,'Items, separated by commas')}</div>Budget<div class="row">${[100,500,1000,5000].map(b=>`<button class="${bud==b?'go':''}" onclick="bud='${b}';inc='${b/50}';render()">₹${b}</button>`).join('')}</div>${inp('bud',bud,'Custom budget','type="number"')}Minimum raise${inp('inc',inc,'Minimum raise','type="number"')}<button class="${tour?'go':''}" onclick="tour=!tour;render()">🏆 Tournament, first to 2 wins: ${tour?'on':'off'}</button><button class="go" onclick="propose()">${g.ai===null?'Ask the other player':'Start the auction'}</button>`}
+function results(){const t=g.teams.map(score),w=t[0]===t[1]?-1:t[0]>t[1]?0:1,all=g.teams.flatMap((x,i)=>x.map(l=>({...l,o:i}))).sort((a,b)=>b.r-a.r||a.p-b.p),m=all[0],champ=g.wins.findIndex(x=>x>=2);
+ return `<h1>${w<0?'It’s a tie':'🏆 '+esc(g.names[w])+' wins'}</h1>${g.tour?`<h2>${champ>=0?esc(g.names[champ])+' is the champion!':'Rounds '+g.wins[0]+' - '+g.wins[1]}</h2>`:''}${m?`<div class="glass">⭐ Player of the auction: <b>${esc(m.n)}</b>, bought by ${esc(g.names[m.o])}</div>`:''}<div class="glass">${[0,1].map(i=>`${esc(g.names[i])}: spent ₹${g.budget-g.money[i]}, ${t[i]} points`).join('<br>')}</div><div class="row">${team(0)}${team(1)}</div>${g.tour&&champ<0?'<button class="go" onclick="again(1)">Next round</button>':'<button class="go" onclick="again(1)" '+(g.tour?'hidden':'')+'>🔁 Replay</button>'}<button onclick="again()">New auction</button><button onclick="poster()">⬇️ Download team poster</button>`}
+function render(){let h;
+ if(!g)h=menu();
+ else if(db&&!g.names[1])h=`<div class="glass"><h2>Room code</h2><div class="big">${esc(code)}</div>Send the link and code to your friend.</div>`;
+ else if(g.stage!=='play')h=pickView();
+ else if(g.i<g.lots.length){const l=g.lots[g.i],mine=db?g.turn===me:g.ai===null||g.turn===0,hide=l.tag==='mystery';
+  h=`<p>Lot ${g.i+1} of ${g.lots.length}. ${g.last?'<span class="ham">🔨</span> '+esc(g.last):''}</p><div class="glass ${seen!==g.i?'in':''}"><div>${TAG[l.tag]||''}${l.again?'⏳ Last chance':''}</div><div class="pic">${hide?'🎁':ICON[l.c]||'🎁'}</div><h2>${hide?'Mystery item':esc(l.n)}</h2>${esc(l.c)}<div class="big">₹${+g.bid||l.base}</div>${g.lead<0?'Starting price':'Highest: '+esc(g.names[g.lead])}</div><h2>${esc(g.names[g.turn])}’s turn ⏱️ <span id="t">${left}</span></h2><div class="row">${[1,2,5].map(k=>`<button class="go" onclick="act(${k})" ${!mine||busy||price(g,k)>g.money[g.turn]?'disabled':''}>Bid ₹${price(g,k)}</button>`).join('')}</div><button onclick="act(0)" ${!mine||busy?'disabled':''}>Pass</button><div class="row">${team(0)}${team(1)}</div>`}
+ else h=results();
+ const k=g&&g.stage==='play'?g.i+':'+g.turn+':'+g.bid+':'+g.passed:'';
+ if(k!==key){key=k;left=20;if(g&&g.ai!==null&&g.turn===1)setTimeout(aiMove,900)}
+ app.innerHTML=h+`<p>${esc(msg)}</p>`+(g?'<button onclick="home()">🏠 Leave game</button>':'');
+ if(g&&g.stage==='play'){seen=g.i;const d=g.i>=g.lots.length?'end':g.teams.flat().length;if(d&&d!==party){party=d;confetti()}}}
+setInterval(()=>{if(!g||g.stage!=='play'||g.i>=g.lots.length||busy)return;left--;const e=document.getElementById('t');if(e)e.textContent=Math.max(0,left);if(left===0&&(!db||g.turn===me))act(0)},1000);
+render();
+</script>
